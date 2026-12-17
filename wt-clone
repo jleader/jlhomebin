@@ -1,0 +1,45 @@
+#!/bin/zsh
+# Create a git worktree as an APFS copy-on-write clone of wt0, a clean,
+# tracked-files-only worktree that nobody works in.
+#   wt-clone <name> [branch]   branch defaults to jeremy.<name>; an existing branch is checked out
+#   wt-clone --update          fast-forward wt0 to local main
+# Remove a clone with: git worktree remove --force <dir> (never for wt1-wt4).
+set -euo pipefail
+
+W=/Volumes/casesensitive/worktrees
+src=$W/wt0
+die() { print -u2 -- "wt-clone: $*"; exit 1; }
+
+# fsmonitor off in wt0 so no daemon runs there and nothing changes its files.
+g0() { git -C $src -c core.fsmonitor=false "$@"; }
+
+[[ -z $(g0 status --porcelain --ignored) ]] || die "$src has local or ignored files; clean it first"
+
+if [[ ${1:-} == --update ]]; then
+  g0 merge --ff-only -q main
+  g0 log --oneline -1
+  exit
+fi
+
+(( $# >= 1 && $# <= 2 )) || die "usage: wt-clone <name> [branch] | --update"
+dst=$W/$1
+branch=${2:-jeremy.$1}
+[[ -e $dst ]] && die "$dst already exists"
+
+SECONDS=0
+if git -C $src show-ref -q --verify refs/heads/$branch; then
+  git -C $src worktree add -q --no-checkout $dst $branch
+else
+  git -C $src worktree add -q --no-checkout -b $branch $dst HEAD
+fi
+gitfile=$(<$dst/.git)
+# /bin/cp: GNU cp from flox has no -c (clonefile).
+/bin/cp -cpR $src/. $dst/
+print -r -- $gitfile > $dst/.git
+# Index wt0's commit first (hashes every file once, writes nothing). A bare
+# reset --hard on the empty index would rewrite every file and un-share ~2.6 GB.
+git -C $dst read-tree $(g0 rev-parse HEAD)
+git -C $dst update-index -q --refresh || true
+# Now only files that differ from $branch are rewritten or removed.
+git -C $dst reset -q --hard
+print "$dst on $branch in ${SECONDS}s"

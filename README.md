@@ -26,6 +26,11 @@ have a home anywhere else.
     option to print data range and statistics.
 * `svndiff` - wrapper script to use vimdiff with svn's `--diff-cmd` option.
     Usage: `svn diff --diff-cmd svndiff ...`)
+* `wt-clone` - creates a git worktree as an APFS copy-on-write clone of
+    `wt0`, a clean worktree with only tracked files that nobody works in.
+    Takes about 2.5 minutes and about 150 MB of disk instead of a full 7 GB
+    checkout. `wt-clone <name> [branch]`; `wt-clone --update` fast-forwards
+    `wt0` to local main.
 * `unused-keys.pl` - searches Perl files passed on the command line for
     hash keys that are only used once. [Original script by Ovid][ovid]
 * `update-repos` - updates all repositories in my home directory whose config
