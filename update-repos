@@ -1,5 +1,15 @@
 #!/bin/bash
 
+# re-auth before running fetches in parallel
+~/.zr-bin/smallstep/step ssh login --provisioner Dex
+
 repos="$1"
 command="${2:-pull}"
-grep -l $repos ~/*/.git/config | sed -e 's/\/\.git\/config//' | while read repo; do (echo "=== $repo ==="; cd "$repo"; git "$command" "${@:3}"); done 
+while read repo; do
+  (
+    echo "=== starting $repo ==="
+    cd "$repo" && git "$command" "${@:3}"
+    echo "=== finished $repo ==="
+  ) &
+done < <(grep -l $repos ~/*/.git/config | sed -e 's/\/\.git\/config//')
+wait

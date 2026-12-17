@@ -1,0 +1,8 @@
+#!/bin/bash
+
+repos="$1"
+command="${2:-pull}"
+while read repo; do
+  echo "=== $repo ==="
+  cd "$repo" && git "$command" "${@:3}"
+done < <(grep -l $repos ~/*/.git/config | sed -e 's/\/\.git\/config//')
