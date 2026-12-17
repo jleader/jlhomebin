@@ -1,0 +1,17 @@
+#!/bin/zsh
+# Bytes rewritten in each wt-clone slot since it was cloned (marker from wt-clone).
+# Rewritten files no longer share blocks with wt0; this is what a re-clone could free.
+#   wt-growth [slot...]   default: every slot with a marker
+# Prints: slot, MB rewritten in all, MB outside build output (the re-clone signal).
+set -u
+W=/Volumes/casesensitive/worktrees
+M=$W/.clone-markers
+cd $M
+slots=(${@:-*(N)})
+for s in $slots; do
+  [[ -d $W/$s ]] || continue
+  # ponytail: build dirs by name; extend the regex if a new kind of output shows up.
+  find $W/$s -type f -newer $M/$s -print0 2>/dev/null | /usr/bin/xargs -0 /usr/bin/stat -f '%z %N' 2>/dev/null |
+    awk -v s=$s 'BEGIN{b="/(node_modules|\\.venv|\\.terraform|\\.flox|\\.gradle|\\.yarn|__pycache__|\\.pytest_cache|\\.mypy_cache|\\.ruff_cache|\\.next|\\.turbo|dist|build|target|coverage)/"}
+      {sz=$1; t+=sz; if ($0 !~ b) n+=sz} END{printf "%s\t%.0f\t%.0f\n", s, t/1048576, n/1048576}'
+done

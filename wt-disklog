@@ -1,0 +1,7 @@
+#!/bin/zsh
+# Daily disk log (launchd: ~/Library/LaunchAgents/local.wt-disklog.plist).
+# One line per run: time, KB available on /, then slot=allMB/nonbuildMB from wt-growth.
+set -uo pipefail
+log=~/Library/Logs/wt-disklog.tsv
+growth=$(~/bin/wt-growth 2>/dev/null | awk '{printf " %s=%s/%s", $1, $2, $3}')
+print -r -- "$(date '+%F %T %Z')	$(df -k / | awk 'NR==2{print $4}')	${growth# }" >> $log

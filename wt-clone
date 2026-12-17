@@ -33,6 +33,9 @@ else
   git -C $src worktree add -q --no-checkout -b $branch $dst HEAD
 fi
 gitfile=$(<$dst/.git)
+# Marker for wt-growth: cp -p keeps old mtimes, so files newer than this were
+# rewritten after the copy (by reset or later work) and no longer share blocks.
+mkdir -p $W/.clone-markers && touch $W/.clone-markers/$1
 # /bin/cp: GNU cp from flox has no -c (clonefile).
 /bin/cp -cpR $src/. $dst/
 print -r -- $gitfile > $dst/.git
