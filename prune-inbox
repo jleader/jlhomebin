@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+
+processed=0
+archived=0
+page_token=""
+all_pairs=""
+
+# Paginate through all inbox GitHub notification messages, collecting (threadId, msgId) pairs
+while true; do
+  params="{\"userId\": \"me\", \"q\": \"is:inbox from:notifications@github.com\", \"maxResults\": 500"
+  [[ -n "$page_token" ]] && params+=", \"pageToken\": \"$page_token\""
+  params+="}"
+  response=$(gws gmail users messages list --params "$params" --format json)
+
+  all_pairs+=$(jq -r '.messages[] | [.threadId, .id] | @tsv' <<< "$response")$'\n'
+
+  page_token=$(jq -r '.nextPageToken // empty' <<< "$response")
+  [[ -z "$page_token" ]] && break
+done
+
+# Fetch subject for the first message in each unique thread, extract PR number
+prev_thread=""
+prs_threads=""
+while IFS=$'\t' read -r thread_id msg_id; do
+  [[ -z "$thread_id" || $thread_id == "$prev_thread" ]] && continue
+  prev_thread=$thread_id
+
+  subject=$(gws gmail users messages get \
+    --params "{\"userId\": \"me\", \"id\": \"$msg_id\", \"format\": \"metadata\"}" \
+    --format json \
+    | jq -r '.payload.headers[] | select(.name == "Subject") | .value')
+
+  pr_number=$(echo "$subject" | sed -e 's/.*(PR *#\([0-9]*\)).*/\1/')
+  if [[ -z "$pr_number" || "$pr_number" == "$subject" ]]; then
+    echo "skipping thread $thread_id: $subject" >&2
+    continue
+  fi
+  prs_threads+="$pr_number $thread_id"$'\n'
+done < <(sort <<< "$all_pairs")
+
+# Check each PR's state; archive threads for closed PRs
+prev_pr=""
+while read -r pr_number thread_id; do
+  ((processed++))
+  if [[ $pr_number == "$prev_pr" ]]; then
+    echo "skipping duplicate thread for PR $pr_number" >&2
+    continue
+  fi
+  prev_pr=$pr_number
+  state=$(gh pr view "$pr_number" --json state --jq '.state')
+  if [[ "$state" != "OPEN" ]]; then
+    echo "closing thread $thread_id for PR $pr_number" >&2
+    gws gmail users threads modify --params "{\"userId\": \"me\", \"id\": \"$thread_id\"}" --json '{"removeLabelIds": ["UNREAD", "INBOX"]}'
+    ((archived++))
+  fi
+done < <(sort <<< "$prs_threads")
+
+echo "processed $processed threads, archived $archived threads"
